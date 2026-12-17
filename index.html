@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meteo Biella - Sala Operativa</title>
+  <style>
+    :root {
+      --bg: #1e1e1e;        /* Sfondo scuro da monitor */
+      --card: #2a2a2a;      /* Sfondo riquadri giorni */
+      --accent: #d32f2f;    /* Rosso VVF */
+      --text: #ffffff;
+      --muted: #b0b8c1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: Arial, Helvetica, sans-serif;
+      padding: 12px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .current-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border-left: 6px solid var(--accent);
+      border-radius: 6px;
+      padding: 12px 16px;
+    }
+
+    .city {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .condition {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .temp-now {
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .forecast {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .day-card {
+      background: var(--card);
+      border-radius: 6px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+
+    .day-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .day-icon {
+      font-size: 24px;
+      margin: 6px 0;
+    }
+
+    .day-temps {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .t-min {
+      color: #64b5f6;
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .updated {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="current-box">
+    <div>
+      <div class="city">Biella — Meteo</div>
+      <div id="cond-now" class="condition">Caricamento...</div>
+    </div>
+    <div id="temp-now" class="temp-now">--°</div>
+  </div>
+
+  <div id="forecast" class="forecast"></div>
+  <div id="updated" class="updated"></div>
+
+  <script>
+    const LAT = 45.5629;
+    const LON = 8.0583;
+    const REFRESH_MS = 15 * 60 * 1000; // Ogni 15 minuti
+
+    const weatherMap = {
+      0: ["Sereno", "☀️"],
+      1: ["Preval. sereno", "🌤️"],
+      2: ["Parz. nuvoloso", "⛅"],
+      3: ["Coperto", "☁️"],
+      45: ["Nebbia", "🌫️"],
+      48: ["Nebbia / brina", "🌫️"],
+      51: ["Pioviggine", "🌦️"],
+      53: ["Pioviggine mod.", "🌦️"],
+      55: ["Pioviggine forte", "🌧️"],
+      61: ["Pioggia debole", "🌧️"],
+      63: ["Pioggia mod.", "🌧️"],
+      65: ["Pioggia forte", "🌧️"],
+      71: ["Neve debole", "🌨️"],
+      73: ["Neve mod.", "❄️"],
+      75: ["Neve forte", "❄️"],
+      80: ["Rovesci", "🌦️"],
+      81: ["Rovesci mod.", "🌧️"],
+      82: ["Rovesci forti", "⛈️"],
+      95: ["Temporale", "⛈️"]
+    };
+
+    function getInfo(code) {
+      return weatherMap[code] || ["Variabile", "🌤️"];
+    }
+
+    async function loadWeather() {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FRome&forecast_days=5`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+
+        const [desc, icon] = getInfo(data.current.weather_code);
+        document.getElementById("temp-now").textContent = `${Math.round(data.current.temperature_2m)}°`;
+        document.getElementById("cond-now").textContent = `${icon} ${desc} • Vento ${Math.round(data.current.wind_speed_10m)} km/h`;
+
+        const forecastEl = document.getElementById("forecast");
+        const giorni = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+        let html = "";
+
+        // Mostra i prossimi 4 giorni (salta indice 0 = oggi)
+        for (let i = 1; i <= 4; i++) {
+          const d = new Date(data.daily.time[i] + "T12:00:00");
+          const nome = giorni[d.getDay()];
+          const [, dIcon] = getInfo(data.daily.weather_code[i]);
+          const tMax = Math.round(data.daily.temperature_2m_max[i]);
+          const tMin = Math.round(data.daily.temperature_2m_min[i]);
+
+          html += `
+            <div class="day-card">
+              <div class="day-name">${nome}</div>
+              <div class="day-icon">${dIcon}</div>
+              <div class="day-temps">${tMax}°<span class="t-min">${tMin}°</span></div>
+            </div>
+          `;
+        }
+        forecastEl.innerHTML = html;
+
+        const now = new Date();
+        document.getElementById("updated").textContent =
+          `Aggiornato alle ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      } catch (e) {
+        document.getElementById("cond-now").textContent = "Errore caricamento dati meteo";
+      }
+    }
+
+    loadWeather();
+    setInterval(loadWeather, REFRESH_MS);
+  </script>
+</body>
+</html>
